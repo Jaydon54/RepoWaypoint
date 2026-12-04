@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+pydantic-settings
+openai
+httpx
+pwdlib[argon2]
+python-dotenv
+pytest
