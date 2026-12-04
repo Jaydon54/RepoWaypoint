@@ -86,20 +86,26 @@ The application will maintain a modular architecture that separates repository p
 
 This design will allow additional tools to be introduced without rebuilding the core application infrastructure.
 
-## Planned Technology Stack
+## Technology Stack
 
 | Component | Technology |
 |---|---|
-| Backend | Python / Flask |
-| Frontend | HTML, CSS, Bootstrap |
+| Backend | Python / FastAPI |
+| Frontend | React / TypeScript / Vite |
+| Styling | Tailwind CSS |
 | Database | SQLite |
-| Repository Processing | Python / Git |
+| Database ORM | SQLAlchemy |
+| Authentication | Database-backed cookie sessions |
+| Repository Processing | Python / GitHub REST API |
 | AI Inference | vLLM |
 | AI Model | To be determined |
-| Cloud Infrastructure | Amazon Web Services |
+| AI Integration | OpenAI-compatible API |
+| Containerization | Docker Compose |
+| Cloud Infrastructure | AWS EC2 |
+| Testing | pytest |
 | Version Control | Git / GitHub |
 
-Technology selections may change during development based on deployment requirements and available resources.
+The initial technology stack prioritizes development simplicity while maintaining a modular architecture that supports future expansion. SQLite provides lightweight persistent storage for the initial prototype, with SQLAlchemy allowing migration to a larger database system if needed.
 
 ## Development Roadmap
 
