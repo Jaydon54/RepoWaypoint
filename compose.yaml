@@ -6,6 +6,8 @@ services:
       VLLM_BASE_URL: ${VLLM_BASE_URL:-http://localhost:8000/v1}
       VLLM_MODEL: ${VLLM_MODEL:-}
       VLLM_API_KEY: ${VLLM_API_KEY:-}
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:5173}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
     volumes:
       - ./backend/app:/app/app
       - database_data:/data
