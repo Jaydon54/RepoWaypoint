@@ -1,83 +1,93 @@
 import { useEffect, useState } from 'react'
-import { Compass, CheckCircle2, CircleAlert } from 'lucide-react'
+import { Compass, LogOut } from 'lucide-react'
 
-interface HealthResponse {
-  status: string
-  service: string
-  version: string
-  database: string
-}
+import { api, type User } from './api'
+import Login from './pages/Login'
+import Admin from './pages/Admin'
+import Dashboard from './pages/Dashboard'
 
-function App() {
-  const [health, setHealth] = useState<HealthResponse | null>(null)
-  const [error, setError] = useState(false)
+export default function App() {
+  const [user, setUser] = useState<User | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
   useEffect(() => {
-    fetch('/api/health')
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error('Backend unavailable')
-        }
-        return response.json()
-      })
-      .then(setHealth)
-      .catch(() => setError(true))
+    api<User>('/auth/me')
+      .then(setUser)
+      .catch(() => setUser(null))
+      .finally(() => setLoading(false))
   }, [])
 
+  async function logout() {
+    setError('')
+
+    try {
+      await api('/auth/logout', {
+        method: 'POST',
+      })
+
+      setUser(null)
+    } catch (err) {
+      setError((err as Error).message)
+    }
+  }
+
+  if (loading) {
+    return (
+      <main className="min-h-screen flex items-center
+                       justify-center text-slate-400">
+        Loading RepoWaypoint...
+      </main>
+    )
+  }
+
+  if (!user) {
+    return <Login onLogin={setUser} />
+  }
+
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
-      <div className="w-full max-w-xl">
-        <div className="flex items-center gap-3 mb-4">
-          <Compass className="w-10 h-10 text-blue-400" />
-          <h1 className="text-4xl font-bold tracking-tight">
-            Repo<span className="text-blue-400">Waypoint</span>
-          </h1>
-        </div>
+    <div className="min-h-screen">
+      <header className="border-b border-slate-800
+                         bg-slate-900">
+        <div className="max-w-6xl mx-auto px-6 py-4
+                        flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Compass className="w-7 h-7 text-blue-400" />
 
-        <p className="text-slate-400 mb-8">
-          Find your way through any codebase.
-        </p>
-
-        <section className="rounded-xl border border-slate-800 bg-slate-900 p-6">
-          <h2 className="font-semibold text-lg mb-4">
-            Development environment
-          </h2>
-
-          <div className="space-y-4">
-            <div className="flex justify-between">
-              <span>React frontend</span>
-              <CheckCircle2 className="text-emerald-400 w-5 h-5" />
-            </div>
-
-            <div className="flex justify-between">
-              <span>FastAPI backend</span>
-              <span className={health ? 'text-emerald-400' : 'text-slate-500'}>
-                {health ? 'Connected' : 'Pending'}
+            <span className="font-bold text-xl">
+              Repo<span className="text-blue-400">
+                Waypoint
               </span>
-            </div>
-
-            <div className="flex justify-between">
-              <span>SQLite database</span>
-              <span className={health ? 'text-emerald-400' : 'text-slate-500'}>
-                {health?.database ?? 'Pending'}
-              </span>
-            </div>
-
-            {error && (
-              <div className="flex gap-2 text-red-400">
-                <CircleAlert className="w-5 h-5" />
-                Unable to connect to backend.
-              </div>
-            )}
+            </span>
           </div>
-        </section>
 
-        <p className="text-sm text-slate-500 mt-6">
-          RepoWaypoint v0.1.0 — Development build
-        </p>
-      </div>
-    </main>
+          <div className="flex items-center gap-4">
+            <div className="text-right">
+              <p className="text-sm">{user.username}</p>
+              <p className="text-xs text-slate-400">
+                {user.role}
+              </p>
+            </div>
+
+            <button
+              onClick={logout}
+              aria-label="Sign out"
+              title="Sign out"
+              className="text-slate-400 hover:text-white"
+            >
+              <LogOut className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-6xl mx-auto p-6">
+        {error && (
+          <p className="text-red-400 mb-4">{error}</p>
+        )}
+
+        {user.role === 'admin' ? <Admin /> : <Dashboard />}
+      </main>
+    </div>
   )
 }
-
-export default App
