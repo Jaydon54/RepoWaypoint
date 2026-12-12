@@ -62,14 +62,35 @@ class SaveReportRequest(BaseModel):
     report: dict
     signature: str = Field(
         min_length=64,
-        max_length=64
+        max_length=64,
+        pattern=r"^[0-9a-f]{64}$"
     )
+
+# the same number as a float and as an int were being serialized differently causing mismatch and failing verification.
+# this helper normalizes so that issues doesnt happen more.
+def normalize_json_numbers(value):
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+
+    if isinstance(value, dict):
+        return {
+            key: normalize_json_numbers(item)
+            for key, item in value.items()
+        }
+
+    if isinstance(value, list):
+        return [
+            normalize_json_numbers(item)
+            for item in value
+        ]
+
+    return value
 
 # serialize reports consistently
 def serialize_report(report: dict) -> str:
     try:
         content = json.dumps(
-            report,
+            normalize_json_numbers(report),
             sort_keys=True,
             separators=(",", ":"),
             ensure_ascii=False,

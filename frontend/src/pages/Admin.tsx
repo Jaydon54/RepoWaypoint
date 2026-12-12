@@ -6,7 +6,7 @@ export default function Admin() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(true)
 
   async function loadUsers() {
     try {
@@ -17,8 +17,33 @@ export default function Admin() {
   }
 
   useEffect(() => {
-    void loadUsers()
-  }, [])
+  let cancelled = false;
+
+  api<User[]>("/admin/users")
+    .then((data) => {
+      if (!cancelled) {
+        setUsers(data);
+      }
+    })
+    .catch((err: unknown) => {
+      if (!cancelled) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Failed to load users."
+        );
+      }
+    })
+    .finally(() => {
+      if (!cancelled) {
+        setBusy(false);
+      }
+    });
+
+  return () => {
+    cancelled = true;
+  };
+}, []);
 
   async function createUser(e: FormEvent) {
     e.preventDefault()

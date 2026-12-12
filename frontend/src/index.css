@@ -30,4 +30,70 @@ body {
 
 button:not(:disabled) {
   cursor: pointer;
+} 
+
+/* RepoWaypoint dashboard */
+
+.dashboard-tab {
+  @apply inline-flex items-center gap-2
+    rounded-lg px-4 py-2.5 text-sm font-medium
+    text-slate-400 transition-colors
+    hover:bg-slate-800 hover:text-slate-100
+    disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+.dashboard-tab-active {
+  @apply bg-blue-500/10 text-blue-400;
+}
+
+.secondary-button {
+  @apply inline-flex items-center justify-center gap-2
+    rounded-lg border border-slate-700
+    bg-slate-900 px-3 py-2
+    text-sm font-medium text-slate-200
+    transition-colors
+    hover:border-slate-600 hover:bg-slate-800
+    disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+
+/* Report presentation */
+
+.report-stat {
+  @apply min-w-0 rounded-lg border border-slate-800
+    bg-slate-900/60 p-4;
+}
+
+.technology-tag {
+  @apply break-all rounded-md border border-slate-700
+    bg-slate-800 px-2.5 py-1
+    text-xs font-medium text-slate-300;
+}
+
+.report-section-heading {
+  @apply cursor-pointer select-none
+    text-base font-semibold text-slate-100;
+}
+
+.report-section-heading span {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.report-section-heading::marker {
+  color: #64748b;
+}
+
+
+/* Accessibility */
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 3px;
 }
