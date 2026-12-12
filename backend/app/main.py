@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from app.database import Base, engine, check_database
 from app import models
 from app.api import auth, admin
+from app.api.reports import router as reports_router
 
 
 @asynccontextmanager
@@ -23,6 +24,7 @@ app = FastAPI(
 
 app.include_router(auth.router)
 app.include_router(admin.router)
+app.include_router(reports_router)
 
 
 @app.get("/api/health")
