@@ -1,11 +1,16 @@
 services:
   backend:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     build: ./backend
     environment:
       DATABASE_URL: sqlite:////data/repowaypoint.db
       VLLM_BASE_URL: ${VLLM_BASE_URL:-http://localhost:8000/v1}
       VLLM_MODEL: ${VLLM_MODEL:-}
       VLLM_API_KEY: ${VLLM_API_KEY:-}
+      VLLM_MAX_TOKENS: ${VLLM_MAX_TOKENS:-150}
+      VLLM_TEMPERATURE: ${VLLM_TEMPERATURE:-0.2}
+      VLLM_TIMEOUT_SECONDS: ${VLLM_TIMEOUT_SECONDS:-120}
       APP_ORIGIN: ${APP_ORIGIN:-http://localhost:5173}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
