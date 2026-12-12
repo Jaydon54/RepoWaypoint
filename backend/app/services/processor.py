@@ -1,0 +1,520 @@
+import json
+import re
+import tomllib
+
+from pathlib import PurePosixPath
+
+from app.services.repository import (
+    get_repository_context,
+    get_file_content,
+    RepositoryError,
+    MAX_FILE_SIZE,
+)
+
+# configuration constants (will be expnaded in the future, this is enough for an MVP)
+MAX_IMPORTANT_FILES = 10
+MAX_DEPENDENCY_FILES = 4
+MAX_SETUP_LENGTH = 3000
+
+IGNORED_DIRECTORIES = {
+    "node_modules",
+    "vendor",
+    "__pycache__",
+    ".venv",
+    "venv",
+    "dist",
+    "build",
+    ".git",
+}
+
+DEPENDENCY_FILES = {
+    "requirements.txt",
+    "pyproject.toml",
+    "package.json",
+}
+
+TECHNOLOGY_INDICATORS = {
+    "requirements.txt": "Python",
+    "pyproject.toml": "Python",
+    "package.json": "Node.js",
+    "tsconfig.json": "TypeScript",
+    "Dockerfile": "Docker",
+    "docker-compose.yml": "Docker Compose",
+    "docker-compose.yaml": "Docker Compose",
+    "compose.yaml": "Docker Compose",
+    "compose.yml": "Docker Compose",
+    "Cargo.toml": "Rust",
+    "go.mod": "Go",
+    "pom.xml": "Maven",
+    "build.gradle": "Gradle",
+    "Gemfile": "Ruby",
+    "composer.json": "PHP",
+}
+
+FRAMEWORK_INDICATORS = {
+    "fastapi": "FastAPI",
+    "flask": "Flask",
+    "django": "Django",
+    "sqlalchemy": "SQLAlchemy",
+    "pytest": "pytest",
+    "numpy": "NumPy",
+    "pandas": "Pandas",
+    "torch": "PyTorch",
+    "react": "React",
+    "next": "Next.js",
+    "vue": "Vue",
+    "angular": "Angular",
+    "@angular/core": "Angular",
+    "express": "Express",
+    "vite": "Vite",
+    "tailwindcss": "Tailwind CSS",
+    "typescript": "TypeScript",
+}
+
+# filter repo files
+def is_ignored_path(path: str) -> bool:
+    parts = PurePosixPath(path).parts
+
+    return any(
+        part in IGNORED_DIRECTORIES
+        for part in parts
+    )
+
+
+def get_regular_files(tree: list[dict]) -> list[dict]:
+    return [
+        item
+        for item in tree
+        if item["type"] == "blob"
+        and item["mode"] in {"100644", "100755"}
+        and not is_ignored_path(item["path"])
+    ]
+
+# calculate repo statistics
+def calculate_statistics(tree: list[dict]) -> dict:
+    files = get_regular_files(tree)
+
+    directories = [
+        item
+        for item in tree
+        if item["type"] == "tree"
+        and not is_ignored_path(item["path"])
+    ]
+
+    total_bytes = sum(
+        item.get("size", 0)
+        for item in files
+    )
+
+    return {
+        "file_count": len(files),
+        "directory_count": len(directories),
+        "total_file_bytes": total_bytes,
+        "total_file_size_kb": round(
+            total_bytes / 1024, 2
+        ),
+        "total_tree_entries": len(tree),
+    }
+
+# calculate language percentages from byte count
+def calculate_language_percentages(
+    languages: dict[str, int]
+) -> dict[str, float]:
+
+    total = sum(languages.values())
+
+    if total == 0:
+        return {}
+
+    ordered = sorted(
+        languages.items(),
+        key=lambda item: item[1],
+        reverse=True
+    )
+
+    return {
+        language: round(size / total * 100, 2)
+        for language, size in ordered
+    }
+
+# detect dependencies
+# for MVP we only support 3 formats: Plain text, TOML, and JSON
+
+# normalize deps
+def normalize_dependency(requirement: str) -> str | None:
+    requirement = requirement.strip()
+
+    if not requirement or requirement.startswith(
+        ("#", "-", "git+", "http:", "https:")
+    ):
+        return None
+
+    match = re.match(
+        r"^[A-Za-z0-9][A-Za-z0-9_.-]*",
+        requirement
+    )
+
+    if not match:
+        return None
+
+    return match.group(0).lower()
+
+# parse dep files
+def parse_dependencies(
+    filename: str,
+    content: str
+) -> list[str]:
+
+    dependencies = set()
+
+    if filename == "requirements.txt":
+        for line in content.splitlines():
+            name = normalize_dependency(line)
+
+            if name:
+                dependencies.add(name)
+
+    elif filename == "pyproject.toml":
+        data = tomllib.loads(content)
+
+        requirements = data.get(
+            "project", {}
+        ).get("dependencies", [])
+
+        for requirement in requirements:
+            name = normalize_dependency(requirement)
+
+            if name:
+                dependencies.add(name)
+
+    elif filename == "package.json":
+        data = json.loads(content)
+
+        for section in (
+            "dependencies",
+            "devDependencies",
+            "peerDependencies",
+        ):
+            packages = data.get(section, {})
+            dependencies.update(packages.keys())
+
+    return sorted(dependencies)
+
+
+def extract_dependencies(context: dict) -> dict:
+    metadata = context["metadata"]
+    files = get_regular_files(context["tree"])
+
+    candidates = [
+        item
+        for item in files
+        if PurePosixPath(item["path"]).name
+        in DEPENDENCY_FILES
+        and item.get("size", 0) <= MAX_FILE_SIZE
+    ]
+
+    candidates.sort(
+        key=lambda item: (
+            item["path"].count("/"),
+            item["path"]
+        )
+    )
+
+    dependencies = {}
+    warnings = []
+
+    for item in candidates[:MAX_DEPENDENCY_FILES]:
+        path = item["path"]
+        filename = PurePosixPath(path).name
+
+        try:
+            content = get_file_content(
+                metadata["owner"],
+                metadata["name"],
+                path,
+                context["commit_sha"]
+            )
+
+            dependencies[path] = parse_dependencies(
+                filename,
+                content
+            )
+
+        except (RepositoryError, ValueError, TypeError,
+                AttributeError) as exc:
+            warnings.append(
+                f"Could not process {path}: {exc}"
+            )
+
+    # limit num of files to limit processing time and GH api usage
+    if len(candidates) > MAX_DEPENDENCY_FILES:
+        warnings.append(
+            "Additional dependency files were omitted."
+        )
+
+    return {
+        "files": dependencies,
+        "packages": sorted({
+            package
+            for packages in dependencies.values()
+            for package in packages
+        }),
+        "warnings": warnings,
+    }
+
+def detect_technologies(
+    tree: list[dict],
+    packages: list[str]
+) -> list[str]:
+
+    technologies = set()
+
+    for item in get_regular_files(tree):
+        filename = PurePosixPath(item["path"]).name
+
+        if filename in TECHNOLOGY_INDICATORS:
+            technologies.add(
+                TECHNOLOGY_INDICATORS[filename]
+            )
+
+    for package in packages:
+        normalized = package.lower()
+
+        if normalized in FRAMEWORK_INDICATORS:
+            technologies.add(
+                FRAMEWORK_INDICATORS[normalized]
+            )
+
+    return sorted(technologies)
+
+# identify important files
+
+# score files
+def score_file(path: str) -> tuple[int, str]:
+    filename = PurePosixPath(path).name.lower()
+    depth = path.count("/")
+
+    if filename.startswith("readme"):
+        score = 100
+        reason = "Project documentation"
+
+    elif filename.startswith("contributing"):
+        score = 95
+        reason = "Contribution guidelines"
+
+    elif filename in {
+        "main.py", "app.py", "manage.py",
+        "server.py", "main.go", "main.rs",
+        "index.js", "index.ts",
+        "main.ts", "main.tsx",
+        "app.tsx", "server.js", "server.ts",
+    }:
+        score = 85
+        reason = "Potential application entry point"
+
+    elif filename in DEPENDENCY_FILES:
+        score = 80
+        reason = "Project dependencies and configuration"
+
+    elif filename in {
+        "dockerfile", "compose.yaml",
+        "compose.yml", "docker-compose.yml",
+        "docker-compose.yaml",
+    }:
+        score = 75
+        reason = "Deployment and runtime configuration"
+
+    elif filename in {
+        "models.py", "routes.py",
+        "database.py", "config.py",
+        "settings.py",
+    }:
+        score = 65
+        reason = "Potential core application component"
+
+    elif filename.startswith("test_") or filename.endswith(
+        (".test.ts", ".test.js", ".spec.ts", ".spec.js")
+    ):
+        score = 40
+        reason = "Automated tests"
+
+    else:
+        return 0, ""
+
+    return max(score - depth * 3, 0), reason
+
+# recommended reading order
+def identify_important_files(
+    tree: list[dict]
+) -> list[dict]:
+
+    important_files = []
+
+    for item in get_regular_files(tree):
+        path = item["path"]
+        score, reason = score_file(path)
+
+        if score > 0:
+            important_files.append({
+                "path": path,
+                "score": score,
+                "reason": reason
+            })
+
+    important_files.sort(
+        key=lambda item: (
+            -item["score"],
+            item["path"]
+        )
+    )
+
+    return important_files[:MAX_IMPORTANT_FILES]
+
+# extract setup instructions
+SETUP_HEADINGS = {
+    "installation",
+    "install",
+    "getting started",
+    "quickstart",
+    "quick start",
+    "setup",
+    "set up",
+    "usage",
+    "requirements",
+    "prerequisites",
+    "running locally",
+    "local development",
+}
+
+
+def extract_setup_instructions(readme: str) -> str:
+    sections = []
+    active = False
+    active_level = 0
+    current = []
+    fence = None
+
+    for line in readme.splitlines():
+        stripped = line.strip()
+
+        fence_match = re.match(r"^(`{3,}|~{3,})", stripped)
+
+        if fence_match:
+            marker = fence_match.group(1)[0]
+
+            if fence is None:
+                fence = marker
+            elif fence == marker:
+                fence = None
+
+            if active:
+                current.append(line)
+
+            continue
+
+        heading = None
+
+        if fence is None:
+            heading = re.match(
+                r"^(#{1,6})\s+(.+)$",
+                stripped
+            )
+
+        if heading:
+            level = len(heading.group(1))
+            title = heading.group(2).strip(
+                "# "
+            ).lower()
+
+            if active and level <= active_level:
+                sections.append("\n".join(current))
+                current = []
+                active = False
+
+            if not active and title in SETUP_HEADINGS:
+                active = True
+                active_level = level
+
+        if active:
+            current.append(line)
+
+    if current:
+        sections.append("\n".join(current))
+
+    result = "\n\n".join(sections).strip()
+
+    if len(result) > MAX_SETUP_LENGTH:
+        result = (
+            result[:MAX_SETUP_LENGTH]
+            + "\n\n[Setup instructions truncated.]"
+        )
+
+    return result
+
+def get_directory_overview(
+    tree: list[dict],
+    max_depth: int = 2,
+    max_entries: int = 100
+) -> dict:
+
+    entries = [
+        {
+            "path": item["path"],
+            "type": item["type"]
+        }
+        for item in tree
+        if item["type"] in {"tree", "blob"}
+        and not is_ignored_path(item["path"])
+        and item["path"].count("/") < max_depth
+        and item["mode"] != "120000"
+    ]
+
+    entries.sort(key=lambda item: item["path"])
+
+    return {
+        "entries": entries[:max_entries],
+        "truncated": len(entries) > max_entries
+    }
+
+def process_repository_context(context: dict) -> dict:
+    tree = context["tree"]
+
+    statistics = calculate_statistics(tree)
+
+    languages = calculate_language_percentages(
+        context["languages"]
+    )
+
+    dependencies = extract_dependencies(context)
+
+    technologies = detect_technologies(
+        tree,
+        dependencies["packages"]
+    )
+
+    important_files = identify_important_files(tree)
+
+    setup_instructions = extract_setup_instructions(
+        context["readme"]
+    )
+
+    directory_overview = get_directory_overview(tree)
+
+    return {
+        "metadata": context["metadata"],
+        "commit_sha": context["commit_sha"],
+        "statistics": statistics,
+        "languages": languages,
+        "dependencies": dependencies["files"],
+        "technologies": technologies,
+        "important_files": important_files,
+        "setup_instructions": setup_instructions,
+        "directory_overview": directory_overview,
+        "readme": context["readme"],
+        "warnings": dependencies["warnings"],
+    }
+
+def process_repository(url: str) -> dict:
+    context = get_repository_context(url)
+
+    return process_repository_context(context)
