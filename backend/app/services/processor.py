@@ -453,27 +453,40 @@ def extract_setup_instructions(readme: str) -> str:
 
 def get_directory_overview(
     tree: list[dict],
-    max_depth: int = 2,
-    max_entries: int = 100
+    max_depth: int = 20,
+    max_entries: int = 2000,
 ) -> dict:
 
     entries = [
         {
             "path": item["path"],
-            "type": item["type"]
+            "type": item["type"],
         }
         for item in tree
         if item["type"] in {"tree", "blob"}
         and not is_ignored_path(item["path"])
-        and item["path"].count("/") < max_depth
         and item["mode"] != "120000"
     ]
 
-    entries.sort(key=lambda item: item["path"])
+    # Prioritize shallow entries so large directories
+    # cannot consume the entire entry allowance.
+    entries.sort(
+        key=lambda item: (
+            item["path"].count("/"),
+            item["path"].lower(),
+        )
+    )
+
+    eligible = [
+        item for item in entries
+        if item["path"].count("/") < max_depth
+    ]
+
+    selected = eligible[:max_entries]
 
     return {
-        "entries": entries[:max_entries],
-        "truncated": len(entries) > max_entries
+        "entries": selected,
+        "truncated": len(selected) < len(entries),
     }
 
 def process_repository_context(context: dict) -> dict:

@@ -6,7 +6,6 @@ import {
   BookOpen,
   Code2,
   ExternalLink,
-  File,
   Folder,
   GitBranch,
   GitFork,
@@ -15,6 +14,9 @@ import {
   Star,
   Terminal,
 } from "lucide-react";
+
+import { formatFileSize, formatPercentage } from "../utils/format";
+import RepositoryTree from "./RepositoryTree";
 
 import type {
   OnboardingReport as ReportData,
@@ -143,7 +145,8 @@ export default function OnboardingReport({
         <div className="mt-4 flex flex-wrap gap-4 text-sm text-slate-400">
           <span className="flex items-center gap-2">
             <Star size={15} />
-            {formatNumber(repository.stars)} stars
+            {formatNumber(repository.stars)}{" "}
+            {repository.stars === 1 ? "star" : "stars"}
           </span>
 
           <span className="flex items-center gap-2">
@@ -183,7 +186,7 @@ export default function OnboardingReport({
 
         <Stat
           label="File size"
-          value={`${statistics.total_file_size_kb.toFixed(1)} KB`}
+          value={formatFileSize(statistics.total_file_bytes)}
         />
 
         <Stat
@@ -269,7 +272,7 @@ export default function OnboardingReport({
                   <span>{language}</span>
 
                   <span className="text-slate-400">
-                    {percentage.toFixed(1)}%
+                    {formatPercentage(percentage)}
                   </span>
                 </div>
 
@@ -355,56 +358,15 @@ export default function OnboardingReport({
       <Section
         title="Repository structure"
         icon={<Folder size={18} />}
-        defaultOpen={false}
-      >
-        {report.directory_overview.entries.length > 0 ? (
-          <div className="max-h-96 overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-3">
-            {report.directory_overview.entries.map((entry) => (
-              <a
-                key={entry.path}
-                href={repositoryFileUrl(
-                  report,
-                  entry.path,
-                  entry.type === "tree",
-                )}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-2 rounded px-2 py-1.5 text-sm text-slate-300 hover:bg-slate-800"
-                style={{
-                  paddingLeft:
-                    `${8 + (entry.path.split("/").length - 1) * 18}px`,
-                }}
-              >
-                {entry.type === "tree" ? (
-                  <Folder
-                    size={16}
-                    className="shrink-0 text-blue-400"
-                  />
-                ) : (
-                  <File
-                    size={16}
-                    className="shrink-0 text-slate-500"
-                  />
-                )}
-
-                <span className="break-all font-mono text-xs">
-                  {entry.path.split("/").pop()}
-                </span>
-              </a>
-            ))}
-          </div>
-        ) : (
-          <p className="text-sm text-slate-400">
-            No directory information available.
-          </p>
-        )}
-
-        {report.directory_overview.truncated && (
-          <p className="mt-3 text-xs text-amber-300">
-            Additional directory entries were omitted.
-          </p>
-        )}
-      </Section>
+        >
+        <RepositoryTree
+            key={`${repository.full_name}:${report.commit_sha}:${report.generated_at}`}
+            entries={report.directory_overview.entries}
+            truncated={report.directory_overview.truncated}
+            repositoryUrl={repository.url}
+            commitSha={report.commit_sha}
+        />
+        </Section>
 
             {/* Dependencies */}
 
