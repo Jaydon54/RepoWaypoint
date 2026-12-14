@@ -17,14 +17,28 @@ MAX_DEPENDENCY_FILES = 4
 MAX_SETUP_LENGTH = 3000
 
 IGNORED_DIRECTORIES = {
-    "node_modules",
-    "vendor",
-    "__pycache__",
+    ".git",
     ".venv",
     "venv",
+    "__pycache__",
+    "node_modules",
+    "site-packages",
+    "vendor",
+    "vendored",
+    "third_party",
+    "third-party",
+    "external",
     "dist",
     "build",
-    ".git",
+    ".next",
+    ".nuxt",
+    ".cache",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".ipynb_checkpoints",
+    "coverage",
+    "htmlcov",
 }
 
 DEPENDENCY_FILES = {
@@ -52,23 +66,72 @@ TECHNOLOGY_INDICATORS = {
 }
 
 FRAMEWORK_INDICATORS = {
+    {
+    # Data science and machine learning
+    "numpy": "NumPy",
+    "pandas": "Pandas",
+    "scikit-learn": "scikit-learn",
+    "scipy": "SciPy",
+    "matplotlib": "Matplotlib",
+    "seaborn": "Seaborn",
+    "torch": "PyTorch",
+    "tensorflow": "TensorFlow",
+    "keras": "Keras",
+    "transformers": "Hugging Face Transformers",
+    "opencv-python": "OpenCV",
+    "xgboost": "XGBoost",
+
+    # Notebook environments
+    "jupyter": "Jupyter",
+    "jupyterlab": "Jupyter",
+    "notebook": "Jupyter",
+    "ipykernel": "Jupyter",
+
+    # Python web frameworks and libraries
     "fastapi": "FastAPI",
     "flask": "Flask",
     "django": "Django",
+    "starlette": "Starlette",
+    "pydantic": "Pydantic",
+    "streamlit": "Streamlit",
+    "gradio": "Gradio",
+    "httpx": "HTTPX",
+    "requests": "Requests",
+
+    # Database tooling
     "sqlalchemy": "SQLAlchemy",
-    "pytest": "pytest",
-    "numpy": "NumPy",
-    "pandas": "Pandas",
-    "torch": "PyTorch",
+    "psycopg": "PostgreSQL",
+    "psycopg2": "PostgreSQL",
+    "psycopg2-binary": "PostgreSQL",
+    "pymongo": "MongoDB",
+    "redis": "Redis",
+    "alembic": "Alembic",
+
+    # Frontend and JavaScript
     "react": "React",
     "next": "Next.js",
     "vue": "Vue",
-    "angular": "Angular",
+    "svelte": "Svelte",
     "@angular/core": "Angular",
     "express": "Express",
     "vite": "Vite",
     "tailwindcss": "Tailwind CSS",
     "typescript": "TypeScript",
+    "axios": "Axios",
+    "react-router-dom": "React Router",
+    "zod": "Zod",
+
+    # Testing
+    "pytest": "pytest",
+    "vitest": "Vitest",
+    "jest": "Jest",
+    "@playwright/test": "Playwright",
+
+    # AI tooling
+    "openai": "OpenAI SDK",
+    "langchain": "LangChain",
+    "vllm": "vLLM",
+}
 }
 
 # filter repo files
@@ -76,7 +139,7 @@ def is_ignored_path(path: str) -> bool:
     parts = PurePosixPath(path).parts
 
     return any(
-        part in IGNORED_DIRECTORIES
+        part.lower() in IGNORED_DIRECTORIES
         for part in parts
     )
 
@@ -118,23 +181,22 @@ def calculate_statistics(tree: list[dict]) -> dict:
 
 # calculate language percentages from byte count
 def calculate_language_percentages(
-    languages: dict[str, int]
+    languages: dict[str, int],
 ) -> dict[str, float]:
 
     total = sum(languages.values())
 
-    if total == 0:
+    if total <= 0:
         return {}
 
-    ordered = sorted(
-        languages.items(),
-        key=lambda item: item[1],
-        reverse=True
-    )
-
     return {
-        language: round(size / total * 100, 2)
-        for language, size in ordered
+        language: (size / total) * 100
+        for language, size in sorted(
+            languages.items(),
+            key=lambda item: item[1],
+            reverse=True,
+        )
+        if size > 0
     }
 
 # detect dependencies
@@ -285,90 +347,277 @@ def detect_technologies(
                 FRAMEWORK_INDICATORS[normalized]
             )
 
+    for item in get_regular_files(tree):
+        path = PurePosixPath(item["path"])
+        name = path.name.lower()
+
+        if path.suffix.lower() == ".ipynb":
+            technologies.add("Jupyter")
+
+        if name.startswith("dockerfile"):
+            technologies.add("Docker")
+
+        if name in {
+            "compose.yaml",
+            "compose.yml",
+            "docker-compose.yaml",
+            "docker-compose.yml",
+        }:
+            technologies.add("Docker Compose")
+
+        if name.startswith("vite.config."):
+            technologies.add("Vite")
+
+        if name.startswith("tailwind.config."):
+            technologies.add("Tailwind CSS")
+
+        if name.startswith("next.config."):
+            technologies.add("Next.js")
+
+        if name == "tsconfig.json":
+            technologies.add("TypeScript")
+
+        if name == "pytest.ini":
+            technologies.add("pytest")
+
     return sorted(technologies)
 
 # identify important files
 
 # score files
 def score_file(path: str) -> tuple[int, str]:
-    filename = PurePosixPath(path).name.lower()
-    depth = path.count("/")
+    if is_ignored_path(path):
+        return 0, ""
 
-    if filename.startswith("readme"):
-        score = 100
+    file = PurePosixPath(path)
+
+    name = file.name.lower()
+    stem = file.stem.lower()
+    suffix = file.suffix.lower()
+
+    directories = [
+        part.lower()
+        for part in file.parts[:-1]
+    ]
+
+    depth = len(directories)
+
+    is_test = (
+        any(
+            part in {"test", "tests", "__tests__"}
+            for part in directories
+        )
+        or name.startswith("test_")
+        or name.endswith("_test.py")
+        or ".test." in name
+        or ".spec." in name
+    )
+
+    is_example = any(
+        part in {
+            "examples",
+            "example",
+            "samples",
+            "sample",
+            "tutorial",
+            "tutorials",
+            "docs_src",
+        }
+        for part in directories
+    )
+
+    is_docs = any(
+        part in {"docs", "documentation"}
+        for part in directories
+    )
+
+    is_source = any(
+        part in {
+            "src",
+            "app",
+            "lib",
+            "backend",
+            "frontend",
+            "core",
+            "api",
+            "services",
+            "server",
+            "client",
+        }
+        for part in directories
+    )
+
+    # Project documentation
+    if stem == "readme" or name == "readme":
+        score = 100 if depth == 0 else 65
         reason = "Project documentation"
 
-    elif filename.startswith("contributing"):
-        score = 95
+    elif stem == "contributing":
+        score = 90 if depth <= 1 else 65
         reason = "Contribution guidelines"
 
-    elif filename in {
-        "main.py", "app.py", "manage.py",
-        "server.py", "main.go", "main.rs",
-        "index.js", "index.ts",
-        "main.ts", "main.tsx",
-        "app.tsx", "server.js", "server.ts",
+    # Dependencies and configuration
+    elif name in {
+        "requirements.txt",
+        "pyproject.toml",
+        "package.json",
+        "cargo.toml",
+        "go.mod",
+        "pom.xml",
+        "build.gradle",
+        "gemfile",
+        "composer.json",
+    }:
+        score = 85
+        reason = "Project dependencies and configuration"
+
+    # Application deployment
+    elif (
+        name.startswith("dockerfile")
+        or name in {
+            "compose.yaml",
+            "compose.yml",
+            "docker-compose.yml",
+            "docker-compose.yaml",
+        }
+    ):
+        score = 80
+        reason = "Application deployment configuration"
+
+    # Jupyter notebooks
+    elif suffix == ".ipynb":
+        score = 85
+        reason = "Jupyter notebook containing executable analysis"
+
+    # Application entry points
+    elif name in {
+        "main.py",
+        "app.py",
+        "server.py",
+        "manage.py",
+        "__main__.py",
+        "main.ts",
+        "main.tsx",
+        "main.js",
+        "main.jsx",
+        "app.tsx",
+        "app.jsx",
+        "index.ts",
+        "index.js",
+        "main.go",
+        "main.rs",
     }:
         score = 85
         reason = "Potential application entry point"
 
-    elif filename in DEPENDENCY_FILES:
-        score = 80
-        reason = "Project dependencies and configuration"
-
-    elif filename in {
-        "dockerfile", "compose.yaml",
-        "compose.yml", "docker-compose.yml",
-        "docker-compose.yaml",
+    # Core modules
+    elif stem.strip("_") in {
+        "application",
+        "applications",
+        "api",
+        "routing",
+        "routes",
+        "router",
+        "client",
+        "server",
+        "models",
+        "database",
+        "config",
+        "settings",
+        "security",
+        "auth",
+        "dependencies",
+    } and suffix in {
+        ".py", ".js", ".jsx", ".ts", ".tsx",
+        ".go", ".rs", ".java",
     }:
         score = 75
-        reason = "Deployment and runtime configuration"
-
-    elif filename in {
-        "models.py", "routes.py",
-        "database.py", "config.py",
-        "settings.py",
-    }:
-        score = 65
         reason = "Potential core application component"
 
-    elif filename.startswith("test_") or filename.endswith(
-        (".test.ts", ".test.js", ".spec.ts", ".spec.js")
-    ):
-        score = 40
-        reason = "Automated tests"
+    # Package interfaces
+    elif name == "__init__.py":
+        score = 60
+        reason = "Python package interface"
+
+    # Other source files
+    elif suffix in {
+        ".py", ".js", ".jsx", ".ts", ".tsx",
+        ".go", ".rs", ".java", ".c", ".cpp",
+        ".cs", ".rb", ".php", ".vue", ".svelte",
+    }:
+        score = 55 if is_source else 45
+        reason = "Application source file"
 
     else:
         return 0, ""
 
-    return max(score - depth * 3, 0), reason
+    # Context-sensitive penalties
+    if is_test:
+        score = min(score, 30)
+        reason = "Automated tests"
+
+    elif is_example:
+        score -= 30
+        reason = "Example or tutorial code"
+
+    elif is_docs and suffix not in {".md", ".rst"}:
+        score -= 20
+
+    # Prefer shallow, easily discoverable files.
+    score -= depth * 3
+
+    return max(score, 0), reason
 
 # recommended reading order
 def identify_important_files(
-    tree: list[dict]
+    tree: list[dict],
+    limit: int = MAX_IMPORTANT_FILES,
 ) -> list[dict]:
 
-    important_files = []
+    candidates = []
 
     for item in get_regular_files(tree):
-        path = item["path"]
-        score, reason = score_file(path)
+        score, reason = score_file(item["path"])
 
-        if score > 0:
-            important_files.append({
-                "path": path,
-                "score": score,
-                "reason": reason
-            })
+        if score <= 0:
+            continue
 
-    important_files.sort(
+        candidates.append({
+            "path": item["path"],
+            "reason": reason,
+            "score": score,
+        })
+
+    candidates.sort(
         key=lambda item: (
             -item["score"],
-            item["path"]
+            item["path"],
         )
     )
 
-    return important_files[:MAX_IMPORTANT_FILES]
+    selected = []
+    test_count = 0
+    example_count = 0
+
+    for item in candidates:
+        if item["reason"] == "Automated tests":
+            if test_count >= 2:
+                continue
+
+            test_count += 1
+
+        if item["reason"] == "Example or tutorial code":
+            if example_count >= 1:
+                continue
+
+            example_count += 1
+
+        selected.append(item)
+
+        if len(selected) >= limit:
+            break
+
+    return selected
 
 # extract setup instructions
 SETUP_HEADINGS = {
