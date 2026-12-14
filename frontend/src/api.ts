@@ -17,6 +17,12 @@ export async function api<T>(
     },
   })
 
+  if (response.status === 401 && path !== "/auth/login") {
+    window.dispatchEvent(
+      new Event("auth:unauthorized")
+    );
+  }
+
   if (!response.ok) {
     const data = await response.json().catch(() => ({}))
 
