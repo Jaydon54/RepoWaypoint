@@ -36,6 +36,8 @@ services:
     volumes:
       - ./frontend/src:/app/src
       - ./frontend/vite.config.ts:/app/vite.config.ts
+      - ./frontend/index.html:/app/index.html
+      - ./frontend/public/favicon.svg:/app/public/favicon.svg
     depends_on:
       - backend
 

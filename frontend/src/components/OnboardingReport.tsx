@@ -17,6 +17,7 @@ import {
 
 import { formatFileSize, formatPercentage } from "../utils/format";
 import RepositoryTree from "./RepositoryTree";
+import MarkdownContent from "./MarkdownContent";
 
 import type {
   OnboardingReport as ReportData,
@@ -110,6 +111,30 @@ export default function OnboardingReport({
     report.languages,
   ).sort((a, b) => b[1] - a[1]);
 
+  const processingShare =
+  performance.total_seconds > 0
+    ? Math.min(
+        100,
+        Math.max(
+          0,
+          (performance.processing_seconds /
+            performance.total_seconds) * 100,
+        ),
+      )
+    : 0;
+
+const inferenceShare =
+  performance.total_seconds > 0
+    ? Math.min(
+        100 - processingShare,
+        Math.max(
+          0,
+          (performance.inference_seconds /
+            performance.total_seconds) * 100,
+        ),
+      )
+    : 0;
+
   return (
     <article className="space-y-5">
 
@@ -194,24 +219,64 @@ export default function OnboardingReport({
           value={report.technologies.length}
         />
       </div>
-
-
-      {/* AI overview */}
+      
+      {/* Technologies */}
 
       <Section
-        title="AI project overview"
-        icon={<Sparkles size={18} className="text-blue-400" />}
+        title="Detected technologies"
+        icon={<Code2 size={18} />}
       >
-        <p className="whitespace-pre-wrap break-words leading-relaxed text-slate-200">
-          {report.ai.overview}
-        </p>
-
-        <p className="mt-4 text-xs text-slate-400">
-          Generated using {report.ai.model}.
-          AI-generated information may be inaccurate.
-          Verify it against the source repository.
-        </p>
+        {report.technologies.length > 0 ? (
+          <div className="flex flex-wrap gap-2">
+            {report.technologies.map((technology) => (
+              <span
+                key={technology}
+                className="technology-tag"
+              >
+                {technology}
+              </span>
+            ))}
+            <p className="mt-3 text-xs text-slate-500">
+            Detected from repository file names and dependency
+            manifests using rule-based analysis.
+            </p>
+          </div>
+        ) : (
+          <p className="text-sm text-slate-400">
+            No technologies detected.
+          </p>
+        )}
       </Section>
+
+      {/* AI-assisted project summary */}
+
+    <Section
+        title="AI-assisted project summary"
+        icon={
+            <Sparkles
+            size={18}
+            className="text-blue-400"
+            />
+        }
+        >
+        <MarkdownContent
+            content={report.ai.overview}
+        />
+
+        <div className="mt-4 border-t border-slate-800 pt-3">
+            <p className="text-xs font-medium text-slate-400">
+            Experimental AI-generated summary
+            </p>
+
+            <p className="mt-1 text-xs leading-relaxed text-slate-500">
+            Generated from repository metadata and
+            documentation using {report.ai.model}.
+            This summary may contain unsupported claims.
+            Refer to the extracted repository information
+            and source documentation for verification.
+            </p>
+        </div>
+    </Section>
 
 
       {/* Warnings */}
@@ -232,74 +297,6 @@ export default function OnboardingReport({
           </ul>
         </section>
       )}
-
-      {/* Technologies */}
-
-      <Section
-        title="Detected technologies"
-        icon={<Code2 size={18} />}
-      >
-        {report.technologies.length > 0 ? (
-          <div className="flex flex-wrap gap-2">
-            {report.technologies.map((technology) => (
-              <span
-                key={technology}
-                className="technology-tag"
-              >
-                {technology}
-              </span>
-            ))}
-          </div>
-        ) : (
-          <p className="text-sm text-slate-400">
-            No technologies detected.
-          </p>
-        )}
-      </Section>
-
-
-      {/* Languages */}
-
-      <Section
-        title="Language distribution"
-        icon={<Code2 size={18} />}
-      >
-        {languages.length > 0 ? (
-          <div className="space-y-4">
-            {languages.map(([language, percentage]) => (
-              <div key={language}>
-                <div className="mb-2 flex justify-between gap-3 text-sm">
-                  <span>{language}</span>
-
-                  <span className="text-slate-400">
-                    {formatPercentage(percentage)}
-                  </span>
-                </div>
-
-                <div className="h-2 overflow-hidden rounded-full bg-slate-800">
-                  <div
-                    className="h-full rounded-full bg-blue-500"
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        Math.max(0, percentage),
-                      )}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="text-sm text-slate-400">
-            No programming language statistics are available.
-          </p>
-        )}
-
-        <p className="mt-4 text-xs text-slate-500">
-          Based on GitHub's repository language statistics.
-        </p>
-      </Section>
 
             {/* Recommended reading order */}
 
@@ -352,6 +349,49 @@ export default function OnboardingReport({
         </p>
       </Section>
 
+      {/* Language distribution */}
+
+      <Section
+        title="Language distribution"
+        icon={<Code2 size={18} />}
+      >
+        {languages.length > 0 ? (
+          <div className="space-y-4">
+            {languages.map(([language, percentage]) => (
+              <div key={language}>
+                <div className="mb-2 flex justify-between gap-3 text-sm">
+                  <span>{language}</span>
+
+                  <span className="text-slate-400">
+                    {formatPercentage(percentage)}
+                  </span>
+                </div>
+
+                <div className="h-2 overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    className="h-full rounded-full bg-blue-500"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.max(0, percentage),
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-slate-400">
+            No programming language statistics are available.
+          </p>
+        )}
+
+        <p className="mt-4 text-xs text-slate-500">
+          Based on GitHub's repository language statistics.
+        </p>
+      </Section>
+
 
       {/* Directory overview */}
 
@@ -368,7 +408,32 @@ export default function OnboardingReport({
         />
         </Section>
 
-            {/* Dependencies */}
+      {/* Setup instructions */}
+
+      <Section
+        title="Documented setup instructions"
+        icon={<Terminal size={18} />}
+      >
+        {report.setup_instructions ? (
+            <div className="max-h-[32rem] overflow-auto">
+                <MarkdownContent
+                content={report.setup_instructions}
+                />
+            </div>
+            ) : (
+            <p className="text-sm text-slate-400">
+                No setup instructions were identified in
+                the repository README.
+            </p>
+            )}
+
+        <p className="mt-3 text-xs text-slate-500">
+          Extracted from repository documentation,
+          not generated by AI. Review commands before running them.
+        </p>
+      </Section>
+
+        {/* Dependencies */}
 
       <Section
         title="Dependencies"
@@ -420,30 +485,6 @@ export default function OnboardingReport({
       </Section>
 
 
-      {/* Setup instructions */}
-
-      <Section
-        title="Documented setup instructions"
-        icon={<Terminal size={18} />}
-      >
-        {report.setup_instructions ? (
-          <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-slate-800 bg-slate-950 p-4 text-sm leading-relaxed text-slate-300">
-            {report.setup_instructions}
-          </pre>
-        ) : (
-          <p className="text-sm text-slate-400">
-            No setup instructions were identified in
-            the repository README.
-          </p>
-        )}
-
-        <p className="mt-3 text-xs text-slate-500">
-          Extracted from repository documentation,
-          not generated by AI. Review commands before running them.
-        </p>
-      </Section>
-
-
       {/* Performance */}
 
       <Section
@@ -480,6 +521,38 @@ export default function OnboardingReport({
             label="Effective throughput"
             value={`${performance.effective_tokens_per_second.toFixed(2)} tok/s`}
           />
+        </div>
+
+        <div className="mt-5 space-y-3">
+            <p className="text-sm font-medium text-slate-300">
+                Generation time breakdown
+            </p>
+
+            <div className="flex h-3 overflow-hidden rounded-full bg-slate-800">
+                <div
+                className="bg-slate-500"
+                style={{ width: `${processingShare}%` }}
+                title="Repository processing"
+                />
+
+                <div
+                className="bg-blue-500"
+                style={{ width: `${inferenceShare}%` }}
+                title="AI inference"
+                />
+            </div>
+
+            <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-400">
+                <span className="flex items-center gap-2">
+                <span className="h-2.5 w-2.5 rounded-sm bg-slate-500" />
+                Processing ({processingShare.toFixed(1)}%)
+                </span>
+
+                <span className="flex items-center gap-2">
+                <span className="h-2.5 w-2.5 rounded-sm bg-blue-500" />
+                Inference ({inferenceShare.toFixed(1)}%)
+                </span>
+            </div>
         </div>
 
         <div className="mt-4 space-y-1 break-all text-xs text-slate-400">
