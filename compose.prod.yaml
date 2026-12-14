@@ -1,0 +1,67 @@
+name: repowaypoint-prod
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+
+    restart: unless-stopped
+
+    environment:
+      DATABASE_URL: sqlite:////data/repowaypoint.db
+
+      VLLM_BASE_URL: ${VLLM_BASE_URL:?Required}
+      VLLM_MODEL: ${VLLM_MODEL:-HuggingFaceTB/SmolLM2-135M-Instruct}
+      VLLM_API_KEY: ${VLLM_API_KEY:?Required}
+      VLLM_MAX_TOKENS: ${VLLM_MAX_TOKENS:-150}
+      VLLM_TEMPERATURE: ${VLLM_TEMPERATURE:-0.0}
+      VLLM_TIMEOUT_SECONDS: ${VLLM_TIMEOUT_SECONDS:-120}
+
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+
+      APP_ORIGIN: ${APP_ORIGIN:?Required}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      REPORT_SIGNING_KEY: ${REPORT_SIGNING_KEY:?Required}
+
+    volumes:
+      - database_data:/data
+
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    command:
+      - uvicorn
+      - app.main:app
+      - --host
+      - "0.0.0.0"
+      - --port
+      - "8000"
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5)"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+
+    restart: unless-stopped
+
+    ports:
+      - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-8080}:80"
+
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  database_data:

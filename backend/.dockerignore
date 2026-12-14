@@ -1,6 +1,12 @@
 __pycache__
+**/__pycache__
 *.pyc
 .venv
-.env
+venv
 .pytest_cache
-data
+.git
+.env
+.env.*
+*.db
+*.sqlite
+*.sqlite3
