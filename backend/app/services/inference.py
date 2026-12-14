@@ -117,6 +117,9 @@ def generate_text(
                 max_tokens=max_tokens,
                 temperature=temperature,
                 stream=False,
+                extra_body={
+                    "repetition_penalty": 1.15,
+                },
             )
 
             elapsed = perf_counter() - start

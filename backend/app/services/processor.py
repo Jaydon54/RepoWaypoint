@@ -66,7 +66,6 @@ TECHNOLOGY_INDICATORS = {
 }
 
 FRAMEWORK_INDICATORS = {
-    {
     # Data science and machine learning
     "numpy": "NumPy",
     "pandas": "Pandas",
@@ -131,7 +130,6 @@ FRAMEWORK_INDICATORS = {
     "openai": "OpenAI SDK",
     "langchain": "LangChain",
     "vllm": "vLLM",
-}
 }
 
 # filter repo files
